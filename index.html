@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>בעקבות שבעת המינים - משחק בלשי</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Varela+Round&family=Rubik:wght@400;500;700&display=swap');
+
+        body {
+            font-family: 'Rubik', sans-serif;
+            /* שימוש בתמונה המצורפת כרקע */
+            background: url("map.png") no-repeat center center fixed;
+            background-size: cover;
+            min-height: 100vh;
+        }
+
+        /* שכבה כהה מעט כדי שהטקסט יהיה קריא על המפה */
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.7); /* לבן חצי שקוף - הוגבר מעט לקריאות טובה יותר */
+            z-index: -1;
+        }
+
+        .title-font {
+            font-family: 'Varela Round', sans-serif;
+        }
+
+        .detective-card {
+            background: rgba(255, 255, 255, 0.95);
+            box-shadow: 0 10px 25px -5px rgba(92, 64, 55, 0.3), 0 8px 10px -6px rgba(92, 64, 55, 0.2);
+            border-radius: 1.5rem;
+            border: 4px solid #d97706; /* Amber-600 border */
+        }
+
+        .btn-primary {
+            background-color: #d97706; /* Amber-600 */
+            color: white;
+            transition: all 0.3s;
+            box-shadow: 0 4px 0 #92400e; /* Amber-800 */
+        }
+
+        .btn-primary:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+
+        .btn-primary:hover {
+            background-color: #b45309;
+        }
+
+        .clue-box {
+            background-color: #fffbeb; /* Amber-50 */
+            border: 2px dashed #b45309; /* Amber-700 */
+        }
+
+        .letter-tile {
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.5rem;
+            border-radius: 0.5rem;
+            background-color: #ffedd5; /* Orange-100 */
+            border: 2px solid #ea580c; /* Orange-600 */
+            color: #7c2d12;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        .letter-tile:hover {
+            transform: scale(1.1);
+        }
+
+        .letter-tile.selected {
+            background-color: #ea580c;
+            color: white;
+        }
+
+        /* Animation for revealing letters */
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            80% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        .pop-in {
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .hidden-screen {
+            display: none;
+        }
+        
+        .magnifying-glass-icon {
+            background: white;
+            border-radius: 50%;
+            padding: 15px;
+            border: 4px solid #d97706;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center p-4">
+
+    <!-- Overlay for readability -->
+    <div class="overlay"></div>
+
+    <div class="w-full max-w-lg relative">
+        
+        <!-- Header Icon Area: Just Magnifying Glass -->
+        <div class="flex justify-center mb-[-40px] relative z-10">
+            <div class="magnifying-glass-icon">
+                <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+            </div>
+        </div>
+
+        <!-- Main Card -->
+        <div class="detective-card p-6 pt-12 text-center relative overflow-hidden">
+            
+            <!-- Welcome Screen -->
+            <div id="screen-welcome">
+                <h1 class="text-3xl font-bold text-amber-700 mb-4 title-font">בעקבות שבעת המינים</h1>
+                
+                <div class="bg-amber-50 p-4 rounded-xl border border-amber-200 mb-6">
+                    <p class="text-amber-900 text-lg font-medium leading-relaxed">
+                        ערכנו שולחן לכבוד סדר ט"ו בשבט,<br>
+                        אך כל פירות שבעת המינים נעלמו...<br>
+                        <span class="font-bold text-xl mt-2 block">עזרי לנו למצוא אותם!</span>
+                    </p>
+                </div>
+                
+                <div class="mb-6">
+                    <label class="block text-right text-gray-700 font-bold mb-2 mr-2">מה שמך, בלשית יקרה?</label>
+                    <input type="text" id="player-name" class="w-full p-3 border-2 border-amber-200 rounded-lg focus:border-amber-500 focus:outline-none text-right" placeholder="הקלידי את שמך כאן...">
+                </div>
+
+                <button onclick="startGame()" class="btn-primary w-full py-3 rounded-xl font-bold text-xl">התחילי בחיפוש!</button>
+            </div>
+
+            <!-- Game Screen -->
+            <div id="screen-game" class="hidden-screen">
+                <div class="flex justify-between items-center mb-4 border-b border-amber-200 pb-2">
+                    <span id="display-name" class="font-bold text-amber-700"></span>
+                    <div class="flex items-center gap-1">
+                        <span class="text-sm text-gray-600">אותיות שנאספו:</span>
+                        <div id="letters-container" class="flex gap-1">
+                            <!-- Letters will appear here -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-0.5 rounded">שאלה <span id="q-number">1</span> מתוך 5</span>
+                </div>
+
+                <div class="clue-box p-4 rounded-xl mb-6 text-right">
+                    <h3 class="font-bold text-lg text-amber-800 mb-2 flex items-center gap-2">
+                        <span>🔍</span> המשימה:
+                    </h3>
+                    <p id="question-text" class="text-gray-800 text-lg leading-relaxed"></p>
+                </div>
+
+                <div id="options-container" class="space-y-3">
+                    <!-- Options will be injected here -->
+                </div>
+            </div>
+
+            <!-- Puzzle Screen (Final) -->
+            <div id="screen-puzzle" class="hidden-screen">
+                <h2 class="text-2xl font-bold text-amber-700 mb-4">כל הכבוד! אספת את כל הרמזים!</h2>
+                <p class="mb-6 text-gray-700">עכשיו הגיע הזמן לחבר את הפתרון.<br>השתמשי באותיות שאספת כדי לענות על השאלה:</p>
+                
+                <div class="bg-blue-50 border-2 border-blue-200 p-4 rounded-xl mb-6">
+                    <h3 class="text-xl font-bold text-blue-800">היכן נמצאים 7 המינים?</h3>
+                </div>
+
+                <div class="mb-4">
+                    <p class="text-sm text-gray-500 mb-2">לחצי על האותיות לפי הסדר הנכון:</p>
+                    <div id="puzzle-pieces" class="flex justify-center gap-2 mb-4 flex-wrap">
+                        <!-- Draggable/Clickable letters -->
+                    </div>
+                </div>
+
+                <div class="bg-white border-b-2 border-gray-300 p-2 min-h-[60px] flex items-center justify-center gap-2 mb-6 rounded" id="answer-slot">
+                    <!-- Selected letters go here -->
+                </div>
+
+                <div class="flex gap-2">
+                    <button onclick="resetPuzzle()" class="flex-1 py-2 bg-gray-200 text-gray-700 rounded-lg font-bold hover:bg-gray-300">נסי שוב</button>
+                    <button onclick="checkPuzzle()" class="flex-1 py-2 bg-green-500 text-white rounded-lg font-bold shadow-lg hover:bg-green-600">בדיקה</button>
+                </div>
+            </div>
+
+            <!-- Success Screen -->
+            <div id="screen-success" class="hidden-screen">
+                <div class="text-6xl mb-4">🍇🏆🌾</div>
+                <h2 class="text-3xl font-bold text-amber-700 mb-2">כל הכבוד <span id="final-name"></span>!</h2>
+                <p class="text-lg text-gray-700 mb-6">מצאת את כל הפירות והחזרת אותם לשולחן החג!</p>
+                <div class="bg-yellow-100 p-4 rounded-xl border border-yellow-300">
+                    <p class="font-bold text-yellow-800 text-xl">התשובה היא: ישראל</p>
+                    <p class="text-sm text-yellow-700 mt-2">ארץ שבעת המינים</p>
+                </div>
+                <button onclick="location.reload()" class="mt-8 text-amber-600 underline hover:text-amber-800 font-bold">שחקי שוב</button>
+            </div>
+
+            <!-- Feedback Modal -->
+            <div id="feedback-modal" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 hidden z-50">
+                <div class="bg-white p-6 rounded-2xl shadow-2xl max-w-xs text-center mx-4">
+                    <div id="modal-icon" class="text-5xl mb-4"></div>
+                    <h3 id="modal-title" class="text-xl font-bold mb-2"></h3>
+                    <p id="modal-message" class="text-gray-600 mb-4"></p>
+                    <button onclick="closeModal()" class="btn-primary px-6 py-2 rounded-lg font-bold">המשך</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- Data ---
+        const allQuestions = [
+            {
+                q: "מה קובע התאריך ט\"ו בשבט לגבי העץ?",
+                options: [
+                    "את זמן שתילת העץ",
+                    "את גיל העץ ואת שיוך הפירות לשנות המעשר",
+                    "את הזמן הטוב ביותר לקטיף",
+                    "את סוג הדשן הנדרש"
+                ],
+                correct: 1
+            },
+            {
+                q: "מהו איסור 'ערלה'?",
+                options: [
+                    "איסור לאכול פירות בשלוש השנים הראשונות לנטיעה",
+                    "איסור לקטוף פירות בלילה",
+                    "איסור לנטוע עצים ליד הבית",
+                    "חובה לאכול את כל הפירות בשנה הראשונה"
+                ],
+                correct: 0
+            },
+            {
+                q: "מה מיוחד בפירות 'נטע רבעי' (שנה רביעית)?",
+                options: [
+                    "הם ניתנים לעניים בלבד",
+                    "הם אסורים באכילה לעולם",
+                    "הם קדושים ומותרים באכילה רק לאחר פדייה במטבע",
+                    "אין להם שום משמעות מיוחדת"
+                ],
+                correct: 2
+            },
+            {
+                q: "מתי פירות נחשבים ככאלו שעברו את שנות הערלה?",
+                options: [
+                    "אם חנטו לפני ט\"ו בשבט של השנה השלישית",
+                    "אם נקטפו בקיץ",
+                    "אם חנטו לאחר ט\"ו בשבט של השנה הרביעית לנטיעה",
+                    "מיד לאחר נטיעת העץ"
+                ],
+                correct: 2
+            },
+            {
+                q: "מדוע אסור לערבב פירות משנים שונות לצורך מעשרות?",
+                options: [
+                    "כי זה לא טעים",
+                    "בגלל איסור 'עישור משנה על חברתה'",
+                    "כי הפירות נרקבים מהר",
+                    "כדי שיהיה סדר במחסן"
+                ],
+                correct: 1
+            },
+            {
+                q: "איזה מעשר מפרישים בשנים ג' ו-ו' למחזור השמיטה?",
+                options: [
+                    "מעשר שני",
+                    "תרומה גדולה בלבד",
+                    "מעשר עני",
+                    "מעשר לכהן"
+                ],
+                correct: 2
+            },
+            {
+                q: "מהו השלב הקובע לאיזו שנת מעשר שייך הפרי?",
+                options: [
+                    "שלב הנטיעה",
+                    "שלב הקטיף",
+                    "שלב האכילה",
+                    "שלב החנטה"
+                ],
+                correct: 3
+            },
+            {
+                q: "פירות שחנטו לפני ט\"ו בשבט, לאיזו שנה הם שייכים?",
+                options: [
+                    "לשנת המעשר הקודמת",
+                    "לשנת המעשר החדשה",
+                    "לשנת השמיטה הבאה",
+                    "הם פטורים ממעשר"
+                ],
+                correct: 0
+            },
+            {
+                q: "מה עושים עם מעשר שני (שנים א', ב', ד', ה')?",
+                options: [
+                    "נותנים אותו לעניים",
+                    "זורקים אותו",
+                    "הבעלים אוכלים אותו בירושלים (או פודים בכסף)",
+                    "נותנים אותו לכהן בבית המקדש"
+                ],
+                correct: 2
+            },
+            {
+                q: "כיצד ייתכן ששנות הערלה יסתיימו בפחות מ-3 שנים מלאות?",
+                options: [
+                    "אם העץ גדל מהר מאוד",
+                    "בגלל חישוב 'שנות עולם' אם נטעו לפני ראש השנה",
+                    "אם משקים את העץ הרבה",
+                    "זה לא ייתכן, חייבים 3 שנים מלאות"
+                ],
+                correct: 1
+            }
+        ];
+
+        const targetWord = "ישראל";
+        const lettersToWin = ['י', 'ש', 'ר', 'א', 'ל'];
+        
+        // --- State ---
+        let playerName = "";
+        let currentQuestions = [];
+        let currentQIndex = 0;
+        let collectedLetters = [];
+        let shuffledRewardLetters = [];
+        let currentLetterReward = "";
+        let userPuzzleAttempt = [];
+
+        // --- Logic ---
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function startGame() {
+            const nameInput = document.getElementById('player-name').value.trim();
+            if (!nameInput) {
+                alert("אנא הכניסי את שמך");
+                return;
+            }
+            playerName = nameInput;
+            document.getElementById('display-name').innerText = "הבלשית: " + playerName;
+            document.getElementById('final-name').innerText = playerName;
+
+            // Prepare game
+            currentQuestions = shuffleArray([...allQuestions]);
+            shuffledRewardLetters = shuffleArray([...lettersToWin]);
+            collectedLetters = [];
+            currentQIndex = 0;
+
+            // Switch screens
+            document.getElementById('screen-welcome').classList.add('hidden-screen');
+            document.getElementById('screen-game').classList.remove('hidden-screen');
+
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            // Check if user has collected 5 letters
+            if (collectedLetters.length >= 5) {
+                startPuzzlePhase();
+                return;
+            }
+
+            // If run out of questions but haven't won (shouldn't happen easily with logic below), reshuffle
+            if (currentQIndex >= currentQuestions.length) {
+                currentQuestions = shuffleArray([...allQuestions]);
+                currentQIndex = 0;
+            }
+
+            const qData = currentQuestions[currentQIndex];
+            document.getElementById('q-number').innerText = collectedLetters.length + 1;
+            document.getElementById('question-text').innerText = qData.q;
+
+            const optsContainer = document.getElementById('options-container');
+            optsContainer.innerHTML = '';
+
+            qData.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-right bg-white border-2 border-amber-100 p-3 rounded-lg hover:bg-amber-50 hover:border-amber-300 transition-colors text-gray-700 font-medium";
+                btn.innerText = opt;
+                btn.onclick = () => handleAnswer(idx, qData.correct);
+                optsContainer.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(selectedIdx, correctIdx) {
+            if (selectedIdx === correctIdx) {
+                // Correct
+                const reward = shuffledRewardLetters[collectedLetters.length]; // Get next letter
+                collectedLetters.push(reward);
+                updateLettersDisplay();
+                
+                showModal(true, reward);
+            } else {
+                // Incorrect
+                showModal(false);
+            }
+        }
+
+        function showModal(isCorrect, letter) {
+            const modal = document.getElementById('feedback-modal');
+            const icon = document.getElementById('modal-icon');
+            const title = document.getElementById('modal-title');
+            const msg = document.getElementById('modal-message');
+            
+            modal.classList.remove('hidden');
+
+            if (isCorrect) {
+                icon.innerHTML = "🌟";
+                title.innerText = "כל הכבוד!";
+                title.className = "text-xl font-bold mb-2 text-green-600";
+                msg.innerHTML = `ענית נכון! חשפת את האות: <span class="text-2xl font-bold text-amber-600 mx-1">${letter}</span>`;
+                
+                // Set logic to proceed to next 'step' (which is just loading next q)
+                modal.dataset.nextAction = "next_letter";
+            } else {
+                icon.innerHTML = "🤔";
+                title.innerText = "אופס...";
+                title.className = "text-xl font-bold mb-2 text-orange-500";
+                msg.innerText = "התשובה שגויה. אל דאגה, ננסה שאלה אחרת!";
+                
+                // Logic: Move to next question in array but don't increment letter count
+                modal.dataset.nextAction = "skip_q";
+            }
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('feedback-modal');
+            modal.classList.add('hidden');
+            
+            const action = modal.dataset.nextAction;
+            
+            // Advance question index regardless
+            currentQIndex++;
+            loadQuestion();
+        }
+
+        function updateLettersDisplay() {
+            const container = document.getElementById('letters-container');
+            container.innerHTML = '';
+            collectedLetters.forEach(l => {
+                const div = document.createElement('div');
+                div.className = "w-8 h-8 flex items-center justify-center bg-amber-500 text-white rounded-full font-bold text-sm pop-in shadow-sm";
+                div.innerText = l;
+                container.appendChild(div);
+            });
+        }
+
+        // --- Puzzle Logic ---
+
+        function startPuzzlePhase() {
+            document.getElementById('screen-game').classList.add('hidden-screen');
+            document.getElementById('screen-puzzle').classList.remove('hidden-screen');
+            
+            resetPuzzle();
+        }
+
+        function resetPuzzle() {
+            userPuzzleAttempt = [];
+            renderPuzzleBoard();
+        }
+
+        function renderPuzzleBoard() {
+            const piecesContainer = document.getElementById('puzzle-pieces');
+            const answerSlot = document.getElementById('answer-slot');
+            
+            piecesContainer.innerHTML = '';
+            answerSlot.innerHTML = '';
+
+            // Render available pieces (only those not yet used)
+            // We use the collectedLetters array which is random order.
+            collectedLetters.forEach((letter, index) => {
+                // Check if this specific instance of the letter is used? 
+                // Since letters are unique in "ISRAEL" (mostly), but just to be safe, we map by index.
+                if (!userPuzzleAttempt.includes(index)) {
+                    const tile = document.createElement('div');
+                    tile.className = "letter-tile shadow-md";
+                    tile.innerText = letter;
+                    tile.onclick = () => addToAnswer(index);
+                    piecesContainer.appendChild(tile);
+                }
+            });
+
+            // Render answer slot
+            userPuzzleAttempt.forEach(originalIndex => {
+                const letter = collectedLetters[originalIndex];
+                const tile = document.createElement('div');
+                tile.className = "letter-tile selected shadow-md";
+                tile.innerText = letter;
+                tile.onclick = () => removeFromAnswer(originalIndex);
+                answerSlot.appendChild(tile);
+            });
+        }
+
+        function addToAnswer(originalIndex) {
+            if (userPuzzleAttempt.length < 5) {
+                userPuzzleAttempt.push(originalIndex);
+                renderPuzzleBoard();
+            }
+        }
+
+        function removeFromAnswer(originalIndex) {
+            userPuzzleAttempt = userPuzzleAttempt.filter(i => i !== originalIndex);
+            renderPuzzleBoard();
+        }
+
+        function checkPuzzle() {
+            const currentWord = userPuzzleAttempt.map(i => collectedLetters[i]).join('');
+            
+            if (currentWord === targetWord) {
+                document.getElementById('screen-puzzle').classList.add('hidden-screen');
+                document.getElementById('screen-success').classList.remove('hidden-screen');
+                triggerConfetti();
+            } else {
+                alert("עדיין לא... נסי לשנות את סדר האותיות.");
+            }
+        }
+
+        function triggerConfetti() {
+            const duration = 3000;
+            const animationEnd = Date.now() + duration;
+            const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+
+            const random = (min, max) => Math.random() * (max - min) + min;
+
+            const interval = setInterval(function() {
+                const timeLeft = animationEnd - Date.now();
+
+                if (timeLeft <= 0) {
+                    return clearInterval(interval);
+                }
+
+                const particleCount = 50 * (timeLeft / duration);
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: random(0.1, 0.3), y: Math.random() - 0.2 } }));
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: random(0.7, 0.9), y: Math.random() - 0.2 } }));
+            }, 250);
+        }
+
+    </script>
+</body>
+</html>
